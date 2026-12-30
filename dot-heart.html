@@ -1,0 +1,181 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heartbeat · 5,736</title>
+<style>
+body{height:100vh;margin:0;background:radial-gradient(ellipse at 50% 44%,#200d36,#030316 52%,#010109);color:#ecdfff;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+pre{position:fixed;bottom:5%;left:50%;transform:translateX(-50%);font:clamp(9px,3.25vw,15px)/1.8 monospace;text-shadow:0 0 9px #986aff,0 1px 4px black;pointer-events:none}
+</style>
+<canvas aria-label="A beating heart of 5,736 spider lilies among stars"></canvas>
+<pre># i looked inside my heart to see why it beats.
+# it only beats because you are in it.</pre>
+<script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js'
+const canvas=document.querySelector('canvas')
+const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.025,100)
+const LILIES=5736,tau=Math.PI*2,{sin,cos,exp,min,max}=Math
+let seed=5736
+function rand(){return (seed=seed*16807%2147483647)/2147483647}
+const pos=[],uv=[],idx=[]
+for(let j=0;j<6;j++){
+ for(let st=0;st<2;st++){
+  let a=j*tau/6+st*.46,n=st?8:12,start=pos.length/3
+  for(let i=0;i<=n;i++){
+   let t=i/n,u=t*3.92
+   let r=st?.83*t*t:.54*(1-cos(u))
+   let z=st?2.75*t-1.21*t*t:.54*sin(u)+.27*t
+   let w=st?(i===n?.085:.045):.012+.145*sin(Math.PI*t)**.7
+   for(let side of [-1,1]){
+    let b=side*w+.13*sin(4*t)
+    pos.push(r*cos(a)-b*sin(a),r*sin(a)+b*cos(a),
+     z+side*w*sin(9*t+j))
+    uv.push(st?2+t:.49+.5*t+.12*side,side)
+   }
+   let k=start+i*2
+   if(i)idx.push(k-2,k-1,k,k,k-1,k+1)
+  }
+ }
+}
+const geo=new T.BufferGeometry()
+geo.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+geo.setIndex(idx)
+const mat=new T.ShaderMaterial({
+ side:T.DoubleSide,transparent:true,forceSinglePass:true,
+ vertexShader:`
+ varying vec2 v;
+ varying vec3 tint;
+ varying float depth;
+ void main(){
+  v=uv;
+  tint=instanceColor;
+  vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.);
+  depth=-p.z;
+  gl_Position=projectionMatrix*p;
+ }`,
+ fragmentShader:`
+ varying vec2 v;
+ varying vec3 tint;
+ varying float depth;
+ void main(){
+  float d=abs(v.y);
+  vec3 c=tint*v.x+vec3(.075,.016,.04)*pow(d,5.);
+  float alpha=1.;
+  if(v.x>1.5){
+   float core=1.-smoothstep(.07,.32,d);
+   c=mix(vec3(.01,.16,1.),vec3(.33,.85,1.),core);
+   alpha=(1.-d)*.45+.55*core;
+   if(v.x>2.95){alpha=1.;c=vec3(.55,.95,1.);}
+  }
+  alpha*=smoothstep(.05,.29,depth);
+  if(alpha<.035)discard;
+  gl_FragColor=vec4(c,alpha);
+  #include <colorspace_fragment>
+ }`
+})
+const heart=new T.InstancedMesh(geo,mat,LILIES)
+const obj=new T.Object3D(),color=new T.Color()
+let count=0
+function add(x,y,z,nx,ny,nz){
+ obj.position.set(x,y,z)
+ obj.lookAt(x+nx,y+ny,z+nz)
+ obj.rotateZ(rand()*tau)
+ obj.rotateX(rand()*.7-.35)
+ obj.scale.setScalar(.042+.019*rand())
+ obj.updateMatrix()
+ heart.setMatrixAt(count,obj.matrix)
+ let h=max(0,min(1,(y+1.55)/3.1+.05*rand()))
+ color.setHSL(.99-.39*h,.98,.43+.17*rand(),T.SRGBColorSpace)
+ heart.setColorAt(count++,color)
+}
+function chamber(n,x,y,z,w,h,d,lean,taper=0){
+ for(let i=0;i<n;i++){
+  let u=2*(i+.5)/n-1,a=i*2.39996,r=Math.sqrt(1-u*u)*(1+taper*u)
+  add(x+w*r*cos(a)-lean*u,y+h*u,z+d*r*sin(a),r*cos(a),u,r*sin(a))
+ }
+}
+chamber(2420,.24,-.63,0,.86,1.39,.76,.36,.25)
+chamber(1210,-.36,-.37,.22,.65,1,.65,.26,.16)
+chamber(470,-.79,.35,0,.47,.61,.5,.06)
+chamber(420,.66,.43,-.04,.52,.49,.49,-.1)
+function vessel(n,r,...path){
+ for(let i=0;i<n;i++){
+  let t=i/n*(path.length-1),k=Math.floor(t),a=i*2.39996
+  let p=path[k],q=path[k+1],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)
+  let [x,y,z]=p.map((v,j)=>v+(q[j]-v)*(t-k))
+  add(x+r*cos(a)*dy/l,y-r*cos(a)*dx/l,z+r*sin(a),cos(a)*dy/l,-cos(a)*dx/l,sin(a))
+ }
+}
+vessel(450,.21,[-.24,.49,.2],[-.31,1.06,.2],[-.2,1.42,.1],[.09,1.57,0],[.41,1.49,-.1],[.58,1.22,-.2],[.58,.7,-.3])
+for(let i=-1;i<=1;i++)vessel(65,.077,[.1+i*.23,1.5,0],[.07+i*.33,2.01-.09*i,0])
+vessel(190,.15,[-.8,.58,0],[-.91,1.54,0])
+vessel(241,.17,[-.21,.23,.69],[.05,.73,.6],[.45,1,.45],[1.23,1.21,.19])
+vessel(140,.11,[.76,.48,-.1],[1.42,.74,-.1])
+if(count!==LILIES||heart.count!==count)throw Error('Lily count mismatch')
+console.log('Three r'+T.REVISION,'verified lilies',count,heart.count)
+scene.add(heart)
+const stars=[]
+for(let i=0;i<5200;i++){
+ let a=rand()*tau,y=rand()*2-1,r=Math.sqrt(1-y*y)
+ stars.push(28*r*cos(a),28*y,28*r*sin(a))
+}
+const sky=new T.BufferGeometry()
+sky.setAttribute('position',new T.Float32BufferAttribute(stars,3))
+scene.add(new T.Points(sky,new T.PointsMaterial({size:.035,color:0xcddcff})))
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+let time=0,last=0,yaw=0,pitch=0,zoom=1,idle=0,drag=false
+function resize(){
+ renderer.setPixelRatio(min(devicePixelRatio,1.6,1600/max(innerWidth,innerHeight)))
+ renderer.setSize(innerWidth,innerHeight)
+ camera.aspect=innerWidth/innerHeight
+ camera.updateProjectionMatrix()
+ draw()
+}
+function draw(){
+ let phase=time*tau/32,beat=time%.8
+ let pulse=1+.055*exp(-(((beat-.18)/.066)**2))+.032*exp(-(((beat-.39)/.05)**2))
+ heart.scale.setScalar(pulse)
+ let dive=((1-cos(phase))/2)**5
+ let a=yaw+1.25*sin(phase),p=pitch+.14*sin(2*phase)
+ let d=(max(7.4,4.35/camera.aspect)*(1-dive)+.09*dive)/zoom
+ camera.position.set(d*sin(a)*cos(p),d*sin(p),d*cos(a)*cos(p))
+ camera.lookAt(0,0,0)
+ camera.setViewOffset(innerWidth,innerHeight,0,innerHeight*.055*(1-dive),innerWidth,innerHeight)
+ renderer.render(scene,camera)
+}
+function frame(now){
+ let dt=min(.08,(now-last)/1000)
+ last=now
+ if(!motion.matches&&!drag&&now>idle){
+  let a=exp(-dt*2)
+  yaw*=a;pitch*=a;zoom=1+(zoom-1)*a
+  time=(time+dt*min(1,(now-idle)/900))%32
+  draw()
+ }
+ requestAnimationFrame(frame)
+}
+canvas.onpointerdown=e=>{
+ canvas.setPointerCapture(e.pointerId)
+ drag=[e.clientX,e.clientY]
+}
+canvas.onpointermove=e=>{
+ if(!drag)return
+ yaw+=(drag[0]-e.clientX)*.008
+ pitch=max(-1.4,min(1.4,pitch+(e.clientY-drag[1])*.008))
+ drag=[e.clientX,e.clientY];draw()
+}
+canvas.onlostpointercapture=()=>{
+ drag=false;idle=performance.now()+2400
+ yaw=Math.atan2(sin(yaw),cos(yaw))
+}
+window.onwheel=e=>{
+ zoom=max(.5,min(6,zoom*exp(-e.deltaY*.001)))
+ idle=performance.now()+2400;draw()
+}
+window.onresize=resize
+resize()
+requestAnimationFrame(frame)
+</script>
